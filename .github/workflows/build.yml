@@ -1,0 +1,51 @@
+name: SonarCloud - Analisis de calidad y cobertura
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [development, main]
+  workflow_dispatch:
+
+jobs:
+  sonarcloud:
+    name: Build and analyze
+    runs-on: windows-latest
+    steps:
+      - name: 1. Instalar JDK 21 (lo usa el scanner)
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: 'zulu'
+
+      - name: 2. Instalar .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 3. Obtener el codigo con historial completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 4. Cache de paquetes de SonarCloud
+        uses: actions/cache@v4
+        with:
+          path: ~\sonar\cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      - name: 5. Instalar SonarScanner for .NET
+        shell: powershell
+        run: dotnet tool install --global dotnet-sonarscanner --version 12.1.0
+
+      - name: 6. Compilar, probar con cobertura y analizar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: powershell
+        run: |
+          dotnet sonarscanner begin /k:"LEBianchi_ICS2026" /o:"lebianchi" /d:sonar.token="$env:SONAR_TOKEN" /d:sonar.host.url="https://sonarcloud.io" /d:sonar.cs.opencover.reportsPaths="**/TestResults/**/coverage.opencover.xml" /d:sonar.exclusions="**/bin/**,**/obj/**,**/Migrations/**"
+          dotnet build Dsw2025Tpi.sln --no-incremental
+          dotnet test Dsw2025Tpi.sln --no-build --collect:"XPlat Code Coverage" --settings coverlet.runsettings --results-directory TestResults
+          dotnet sonarscanner end /d:sonar.token="$env:SONAR_TOKEN"
